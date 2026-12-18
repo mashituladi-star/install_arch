@@ -69,7 +69,7 @@ MICROCODE=amd-ucode
 pacstrap -K /mnt base linux linux-firmware "$MICROCODE" btrfs-progs dosfstools efibootmgr networkmanager iwd sudo vim nano git curl wget man-db man-pages texinfo base-devel mesa vulkan-radeon libva-mesa-driver pipewire pipewire-alsa pipewire-pulse wireplumber bluez bluez-utils power-profiles-daemon zram-generator
 
 genfstab -U /mnt >> /mnt/etc/fstab
-printf '/swapfile none swap defaults 0 0\\n' >> /mnt/etc/fstab
+printf '/swapfile none swap defaults 0 0\n' >> /mnt/etc/fstab
 arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 arch-chroot /mnt hwclock --systohc
 printf 'en_US.UTF-8 UTF-8\nru_RU.UTF-8 UTF-8\n' > /mnt/etc/locale.gen
