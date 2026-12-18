@@ -60,16 +60,6 @@ read -r -s -p "Repeat root password: " ROOT_PASSWORD_2; echo
 }
 unset ROOT_PASSWORD_2
 
-echo
-echo "Target disk: $DISK — WILL BE COMPLETELY ERASED"
-echo "User: dima | Hostname: $HOSTNAME | Timezone: $TIMEZONE"
-echo "Layout: 1 GiB EFI + Btrfs (@, @home, @log, @pkg, @snapshots, @swap)"
-read -r -p "Type INSTALL to proceed: " FINAL
-[[ "$FINAL" == "INSTALL" ]] || {
-  unset USER_PASSWORD ROOT_PASSWORD
-  echo "Cancelled."; exit 0;
-}
-
 select_fastest_mirrors() {
   local tmpdir candidates ranked selected original
   tmpdir="$(mktemp -d)"
@@ -99,8 +89,8 @@ select_fastest_mirrors() {
   echo "Testing $(wc -l < "$candidates") HTTPS mirrors in parallel (up to 12 at a time)..."
   xargs -r -P 12 -I '{}' bash -c '
     server="$1"
-    test_url="\${server//\$repo/core}"
-    test_url="\${test_url//\$arch/x86_64}"
+    test_url="${server//\$repo/core}"
+    test_url="${test_url//\$arch/x86_64}"
     metrics="$(curl -LfsS --range 0-262143 --connect-timeout 5 --max-time 15 \
       -o /dev/null -w "%{http_code} %{speed_download}" \
       "$test_url/core.db" 2>/dev/null)" || exit 0
@@ -142,6 +132,16 @@ if ! select_fastest_mirrors; then
   echo "Mirror setup failed. Fix the network connection and rerun the installer; no disk changes were made." >&2
   exit 1
 fi
+
+echo
+echo "Target disk: $DISK — WILL BE COMPLETELY ERASED"
+echo "User: dima | Hostname: $HOSTNAME | Timezone: $TIMEZONE"
+echo "Layout: 1 GiB EFI + Btrfs (@, @home, @log, @pkg, @snapshots, @swap)"
+read -r -p "Type INSTALL to proceed: " FINAL
+[[ "$FINAL" == "INSTALL" ]] || {
+  unset USER_PASSWORD ROOT_PASSWORD
+  echo "Cancelled. No disk changes were made."; exit 0;
+}
 
 if [[ "$DISK" =~ [0-9]$ ]]; then
   EFI_PART="${DISK}p1"; ROOT_PART="${DISK}p2"
