@@ -15,7 +15,7 @@ read -r -p "Type exact disk path to confirm erasure ($DISK): " CONFIRM
 [[ "$CONFIRM" == "$DISK" ]] || { echo "Cancelled."; exit 0; }
 
 read -r -p "Hostname [arch-reaper]: " HOSTNAME
-HOSTNAME="\${HOSTNAME:-arch-reaper}"
+HOSTNAME="${HOSTNAME:-arch-reaper}"
 [[ "$HOSTNAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]] || { echo "Invalid hostname."; exit 1; }
 read -r -p "Username: " USERNAME
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "Invalid username."; exit 1; }
@@ -24,14 +24,14 @@ read -r -s -p "Repeat password: " USER_PASSWORD_2; echo
 [[ -n "$USER_PASSWORD" && "$USER_PASSWORD" == "$USER_PASSWORD_2" ]] || { unset USER_PASSWORD USER_PASSWORD_2; echo "Passwords do not match."; exit 1; }
 unset USER_PASSWORD_2
 read -r -p "Timezone [Asia/Yekaterinburg]: " TIMEZONE
-TIMEZONE="\${TIMEZONE:-Asia/Yekaterinburg}"
+TIMEZONE="${TIMEZONE:-Asia/Yekaterinburg}"
 [[ -e "/usr/share/zoneinfo/$TIMEZONE" ]] || { unset USER_PASSWORD; echo "Unknown timezone."; exit 1; }
 echo "Disk: $DISK WILL BE ERASED | User: $USERNAME | Host: $HOSTNAME | TZ: $TIMEZONE"
 read -r -p "Type INSTALL to proceed: " FINAL
 [[ "$FINAL" == INSTALL ]] || { unset USER_PASSWORD; echo "Cancelled."; exit 0; }
 curl -Is --connect-timeout 8 --max-time 12 https://geo.mirror.pkgbuild.com/ >/dev/null || { unset USER_PASSWORD; echo "No internet. Connect with iwctl and retry."; exit 1; }
 
-if [[ "$DISK" =~ [0-9]$ ]]; then EFI_PART="\${DISK}p1"; ROOT_PART="\${DISK}p2"; else EFI_PART="\${DISK}1"; ROOT_PART="\${DISK}2"; fi
+if [[ "$DISK" =~ [0-9]$ ]]; then EFI_PART="${DISK}p1"; ROOT_PART="${DISK}p2"; else EFI_PART="${DISK}1"; ROOT_PART="${DISK}2"; fi
 umount -R /mnt 2>/dev/null || true
 while read -r p; do [[ -n "$p" ]] && umount "$p" 2>/dev/null || true; done < <(lsblk -lnpo NAME "$DISK" | tail -n +2)
 wipefs -af "$DISK"
@@ -54,12 +54,22 @@ mount -o "$OPTS,subvol=@pkg" "$ROOT_PART" /mnt/var/cache/pacman/pkg
 mount -o "$OPTS,subvol=@snapshots" "$ROOT_PART" /mnt/.snapshots
 mount "$EFI_PART" /mnt/boot
 
+# 8 GiB Btrfs swapfile: NOCOW is set before allocating blocks.
+# The file lives in the root subvolume and is explicitly added to fstab.
+echo "Creating 8 GiB Btrfs swapfile..."
+truncate -s 0 /mnt/swapfile
+chattr +C /mnt/swapfile
+fallocate -l 8G /mnt/swapfile
+chmod 600 /mnt/swapfile
+mkswap /mnt/swapfile
+
 CPU_VENDOR="$(awk -F': ' '/vendor_id/ {print $2; exit}' /proc/cpuinfo)"
 MICROCODE=amd-ucode
 [[ "$CPU_VENDOR" == GenuineIntel ]] && MICROCODE=intel-ucode
 pacstrap -K /mnt base linux linux-firmware "$MICROCODE" btrfs-progs dosfstools efibootmgr networkmanager iwd sudo vim nano git curl wget man-db man-pages texinfo base-devel mesa vulkan-radeon libva-mesa-driver pipewire pipewire-alsa pipewire-pulse wireplumber bluez bluez-utils power-profiles-daemon zram-generator
 
 genfstab -U /mnt >> /mnt/etc/fstab
+printf '/swapfile none swap defaults 0 0\\n' >> /mnt/etc/fstab
 arch-chroot /mnt ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
 arch-chroot /mnt hwclock --systohc
 printf 'en_US.UTF-8 UTF-8\nru_RU.UTF-8 UTF-8\n' > /mnt/etc/locale.gen
