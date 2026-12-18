@@ -7,7 +7,7 @@ Interactive clean-install script for the official Arch Linux Live ISO (UEFI x86_
 - GPT: 1 GiB FAT32 EFI partition mounted at /boot; Btrfs uses remaining disk space.
 - Btrfs subvolumes: `@` (/), `@home` (/home), `@log` (/var/log), `@pkg` (/var/cache/pacman/pkg), `@snapshots` (/.snapshots).
 - Mount options: `noatime,compress=zstd:1,ssd,discard=async,space_cache=v2`.
-- systemd-boot, Linux, firmware, CPU microcode, Btrfs tools, NetworkManager, iwd, sudo, Git, curl, base-devel.
+- 8 GiB Btrfs-compatible swapfile (NOCOW, mode 0600, enabled through fstab), plus zram as supplemental compressed swap.\n- systemd-boot, Linux, firmware, CPU microcode, Btrfs tools, NetworkManager, iwd, sudo, Git, curl, base-devel.
 - AMD graphics (Mesa/RADV/VA-API), PipeWire, Bluetooth, power-profiles-daemon, zram.
 - Russian and English locales, Russian console keymap, Asia/Yekaterinburg timezone default.
 - Creates a wheel user, locks root login, enables NetworkManager, Bluetooth and power profiles.
