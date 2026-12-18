@@ -6,7 +6,7 @@ trap 'status=$?; echo "Installation failed (exit $status) near line $LINENO." >&
 [[ $EUID -eq 0 ]] || { echo "Run as root from the official Arch ISO." >&2; exit 1; }
 [[ -d /sys/firmware/efi/efivars ]] || { echo "Boot the USB in UEFI mode." >&2; exit 1; }
 
-for c in lsblk sgdisk wipefs partprobe udevadm mkfs.fat mkfs.btrfs btrfs pacstrap arch-chroot genfstab blkid curl findmnt xargs sort head cut awk sed pacman; do
+for c in lsblk sgdisk wipefs partprobe udevadm mkfs.fat mkfs.btrfs btrfs pacstrap arch-chroot genfstab blkid curl findmnt xargs sort head cut awk sed pacman mktemp wc cp; do
   command -v "$c" >/dev/null 2>&1 || { echo "Missing required command: $c" >&2; exit 1; }
 done
 btrfs filesystem mkswapfile --help >/dev/null 2>&1 || {
