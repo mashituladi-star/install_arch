@@ -16,6 +16,7 @@ Interactive clean-install script for the official Arch Linux Live ISO (UEFI x86_
 - Creates the fixed user `dima` in `wheel`; prompts securely for separate `dima` and root passwords. Root remains enabled.
 - Enables NetworkManager, Bluetooth and power-profiles-daemon.
 - Reboots automatically when finished. No desktop environment or display manager is installed; first boot is to TTY.
+- Before touching the disk, downloads the current official HTTPS mirror list, probes mirrors in parallel, ranks reachable servers by measured download speed, and verifies pacman database synchronization. The top 20 tested mirrors are retained as fallbacks.
 
 ## WARNING
 
