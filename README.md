@@ -2,26 +2,30 @@
 
 Interactive clean-install script for the official Arch Linux Live ISO (UEFI x86_64).
 
-## Layout and packages
+## Target hardware and layout
 
-- GPT: 1 GiB FAT32 EFI partition mounted at /boot; Btrfs uses remaining disk space.
-- Btrfs subvolumes: `@` (/), `@home` (/home), `@log` (/var/log), `@pkg` (/var/cache/pacman/pkg), `@snapshots` (/.snapshots).
+- Intended for a single internal SSD; removable disks are rejected by the installer.
+- GPT: 1 GiB FAT32 EFI System Partition mounted at /boot; remaining space is Btrfs.
+- Btrfs subvolumes: `@` (/), `@home` (/home), `@log` (/var/log), `@pkg` (/var/cache/pacman/pkg), `@snapshots` (/.snapshots), `@swap` (/swap).
 - Mount options: `noatime,compress=zstd:1,ssd,discard=async,space_cache=v2`.
-- 8 GiB Btrfs-compatible swapfile (NOCOW, mode 0600, enabled through fstab), plus zram as supplemental compressed swap.\n- systemd-boot, Linux, firmware, CPU microcode, Btrfs tools, NetworkManager, iwd, sudo, Git, curl, base-devel.
-- AMD graphics (Mesa/RADV/VA-API), PipeWire, Bluetooth, power-profiles-daemon, zram.
+- 8 GiB Btrfs swapfile at /swap/swapfile, created with `btrfs filesystem mkswapfile` and checked with `btrfs inspect-internal map-swapfile`.
+- zram is configured with up to 3 GiB (half of RAM, capped at 3072 MiB), zstd and higher priority than disk swap.
+- systemd-boot, Linux, firmware, CPU microcode, Btrfs tools, NetworkManager, iwd, sudo and basic tools.
+- AMD graphics stack (Mesa/RADV/VA-API), PipeWire, Bluetooth and power-profiles-daemon.
 - Russian and English locales, Russian console keymap, Asia/Yekaterinburg timezone default.
-- Creates a wheel user, locks root login, enables NetworkManager, Bluetooth and power profiles.
-- Reboots automatically when finished. No desktop environment is installed; the system boots to TTY for later Hyprland/Reaper setup.
+- Creates the fixed user `dima` in `wheel`; prompts securely for separate `dima` and root passwords. Root remains enabled.
+- Enables NetworkManager, Bluetooth and power-profiles-daemon.
+- Reboots automatically when finished. No desktop environment or display manager is installed; first boot is to TTY.
 
 ## WARNING
 
-The selected whole disk is completely erased. This is not a dual-boot or partition-preserving installer. It creates and formats a new EFI partition and Btrfs partition. It asks for the disk path twice and requires typing `INSTALL`. Never select a disk containing data or an EFI bootloader you want to keep.
+The selected whole disk is completely erased. This is not a dual-boot or partition-preserving installer. The script rejects removable disks, displays the selected disk and requires typing its exact path, then requires typing `INSTALL`. Nevertheless, verify the model and size yourself. Never select the USB installer or a disk containing data you need.
 
 ## Run from Arch Live USB
 
 1. Boot the official Arch ISO in UEFI mode.
 2. Connect to the internet. For Wi-Fi use `iwctl`, then `station wlan0 connect "SSID"` (replace wlan0 with your device).
-3. Inspect disks using `lsblk -o NAME,SIZE,MODEL,TYPE,MOUNTPOINTS`.
+3. Inspect disks using `lsblk -o NAME,SIZE,MODEL,TRAN,RM,TYPE,FSTYPE,MOUNTPOINTS`.
 4. Download, inspect and run:
 
 ```bash
@@ -30,12 +34,12 @@ less install.sh
 bash install.sh
 ```
 
-Or clone this repository and run `bash install.sh`. The official ISO opens a root shell by default.
+The official ISO opens a root shell by default. The script asks for passwords interactively; passwords are not stored in the repository.
 
 ## First boot
 
-Remove USB, log in with the created account, connect Wi-Fi using `nmtui`, then update with `sudo pacman -Syu`. Install Hyprland and Reaper afterward.
+Remove the USB when rebooting. Log in as `dima`, connect Wi-Fi using `nmtui`, then update with `sudo pacman -Syu`. Clone and install the separate REAPER / Hyprland rice repository afterward.
 
 ## Limitations
 
-UEFI only; no encryption, swap partition, dual boot, BIOS/CSM, RAID or custom partition preservation. zram is configured instead of a disk swapfile. Live ISO Wi-Fi credentials are not copied. Btrfs snapshots subvolume is prepared, but Snapper/Timeshift is not configured. Review the script before running.
+UEFI only; no encryption, swap partition, dual boot, BIOS/CSM, RAID or custom partition preservation. The `@snapshots` subvolume is prepared but Snapper/Timeshift is not configured. The installer is destructive and must be reviewed before use.
