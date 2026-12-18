@@ -6,7 +6,7 @@ trap 'status=$?; echo "Installation failed (exit $status) near line $LINENO." >&
 [[ $EUID -eq 0 ]] || { echo "Run as root from the official Arch ISO." >&2; exit 1; }
 [[ -d /sys/firmware/efi/efivars ]] || { echo "Boot the USB in UEFI mode." >&2; exit 1; }
 
-for c in lsblk sgdisk wipefs partprobe udevadm mkfs.fat mkfs.btrfs btrfs pacstrap arch-chroot genfstab blkid curl findmnt; do
+for c in lsblk sgdisk wipefs partprobe udevadm mkfs.fat mkfs.btrfs btrfs pacstrap arch-chroot genfstab blkid curl findmnt xargs sort head cut awk sed pacman; do
   command -v "$c" >/dev/null 2>&1 || { echo "Missing required command: $c" >&2; exit 1; }
 done
 btrfs filesystem mkswapfile --help >/dev/null 2>&1 || {
@@ -70,11 +70,78 @@ read -r -p "Type INSTALL to proceed: " FINAL
   echo "Cancelled."; exit 0;
 }
 
-curl -fsSI --connect-timeout 8 --max-time 15 https://geo.mirror.pkgbuild.com/ >/dev/null || {
-  unset USER_PASSWORD ROOT_PASSWORD
-  echo "Cannot reach an Arch package mirror. Connect to the internet and retry." >&2
-  exit 1
+select_fastest_mirrors() {
+  local tmpdir candidates ranked selected original
+  tmpdir="$(mktemp -d)"
+  candidates="$tmpdir/candidates"
+  ranked="$tmpdir/ranked"
+  selected="$tmpdir/selected"
+  original="$tmpdir/original-mirrorlist"
+
+  echo
+  echo "Fetching the current HTTPS mirror list from the official Arch Linux mirrorlist generator..."
+  if ! curl -fsSL --connect-timeout 10 --max-time 30 \
+      "https://archlinux.org/mirrorlist/?country=all&protocol=https&ip_version=4&use_mirror_status=on" \
+      -o "$tmpdir/mirrorlist"; then
+    echo "Could not download the official mirror list." >&2
+    rm -rf "$tmpdir"
+    return 1
+  fi
+
+  sed -nE 's/^[[:space:]]*#?Server[[:space:]]*=[[:space:]]*(https:\/\/[^[:space:]]+).*$/\1/p' \
+    "$tmpdir/mirrorlist" | awk '!seen[$0]++' > "$candidates"
+  if [[ ! -s "$candidates" ]]; then
+    echo "The official mirror list contained no HTTPS servers." >&2
+    rm -rf "$tmpdir"
+    return 1
+  fi
+
+  echo "Testing $(wc -l < "$candidates") HTTPS mirrors in parallel (up to 12 at a time)..."
+  xargs -r -P 12 -I '{}' bash -c '
+    server="$1"
+    test_url="\${server//\$repo/core}"
+    test_url="\${test_url//\$arch/x86_64}"
+    metrics="$(curl -LfsS --range 0-262143 --connect-timeout 5 --max-time 15 \
+      -o /dev/null -w "%{http_code} %{speed_download}" \
+      "$test_url/core.db" 2>/dev/null)" || exit 0
+    read -r code speed <<< "$metrics"
+    [[ "$code" == "200" || "$code" == "206" ]] || exit 0
+    awk -v speed="$speed" -v server="$server" \
+      "BEGIN { if (speed > 0) printf \"%.0f\\t%s\\n\", speed, server }"
+  ' _ '{}' < "$candidates" > "$ranked"
+
+  if [[ ! -s "$ranked" ]]; then
+    echo "No mirror passed the download test. The internal SSD has not been modified." >&2
+    rm -rf "$tmpdir"
+    return 1
+  fi
+
+  sort -nr -k1,1 "$ranked" | cut -f2- | head -n 20 > "$selected"
+  echo
+  echo "Fastest reachable mirrors (ranked by measured download speed):"
+  sed -E 's#^https?://##; s#/$##' "$selected" | head -n 5
+  cp /etc/pacman.d/mirrorlist "$original"
+  sed 's#^#Server = #' "$selected" > /etc/pacman.d/mirrorlist
+
+  echo
+  echo "Verifying the ranked mirror list with pacman database synchronization..."
+  if ! pacman -Sy --noconfirm; then
+    cp "$original" /etc/pacman.d/mirrorlist
+    echo "Pacman could not synchronize using the tested mirrors. The internal SSD has not been modified." >&2
+    rm -rf "$tmpdir"
+    return 1
+  fi
+
+  echo "Mirror selection and pacman synchronization succeeded."
+  rm -rf "$tmpdir"
+  return 0
 }
+
+if ! select_fastest_mirrors; then
+  unset USER_PASSWORD ROOT_PASSWORD
+  echo "Mirror setup failed. Fix the network connection and rerun the installer; no disk changes were made." >&2
+  exit 1
+fi
 
 if [[ "$DISK" =~ [0-9]$ ]]; then
   EFI_PART="${DISK}p1"; ROOT_PART="${DISK}p2"
